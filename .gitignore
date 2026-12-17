@@ -1,0 +1,4 @@
+/target
+/dist
+/tools/render-logo/target
+/tools/render-logo/Cargo.lock

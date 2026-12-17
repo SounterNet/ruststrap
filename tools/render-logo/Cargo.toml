@@ -1,0 +1,12 @@
+[package]
+name = "render-logo"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+resvg = "0.45"
+ttf-parser = "0.25"
+image = { version = "0.25", default-features = false, features = ["png", "ico"] }
+
+[workspace]

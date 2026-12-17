@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A47"/>
+      <stop offset="0.55" stop-color="#DD4F24"/>
+      <stop offset="1" stop-color="#9E2A17"/>
+    </linearGradient>
+    <linearGradient id="strap" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#FFE9DD"/>
+    </linearGradient>
+    <linearGradient id="leg" gradientUnits="userSpaceOnUse" x1="128" y1="140" x2="190" y2="204">
+      <stop offset="0" stop-color="#E9A283"/>
+      <stop offset="0.32" stop-color="#FFE3D3"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="58" fill="url(#plate)"/>
+  <!-- the leg: the free end of the strap, with punched holes -->
+  <path d="M108 128 L148 128 L201 187 Q206 193 200 198 L182 213 Q176 218 171 212 Z" fill="url(#leg)"/>
+  <circle cx="160" cy="169" r="6.5" fill="#B93A1C"/>
+  <circle cx="178" cy="189" r="6.5" fill="#B93A1C"/>
+  <!-- the stem and the bowl: the strap looped round into an R -->
+  <path fill-rule="evenodd" fill="url(#strap)" d="M66 44 H146 A49 49 0 0 1 146 142 H102 V206 Q102 212 96 212 H72 Q66 212 66 206 Z M102 78 V108 H143 A15 15 0 0 0 143 78 Z"/>
+</svg>
