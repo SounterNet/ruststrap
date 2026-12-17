@@ -1,15 +1,18 @@
 //! Stays around while Roblox runs, to provide everything that happens in-game.
 //!
-//! - main thread: shows windows when asked to
+//! - main thread: waits for Roblox to close, then ends this process
 //! - tray thread: notification area icon and its menu
 //! - log thread: follows Roblox's log and passes on what happens
 //! - Discord threads: see [`crate::discord`]
-//! - process thread: waits for Roblox to close, then ends this process
+//!
+//! Windows are shown by another process, see [`ViewWindow`].
 
 use std::{
+    io::Write,
+    os::windows::process::CommandExt,
     path::PathBuf,
-    process::Command,
-    sync::{mpsc, Arc, Mutex},
+    process::{Child, Command, Stdio},
+    sync::{Arc, Mutex},
     thread,
     time::Duration,
 };
@@ -19,7 +22,7 @@ use base64::{prelude::BASE64_STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    activity::{self, Event, ServerType, Tracker},
+    activity::{self, Activity, Event, ServerType, Tracker},
     app::{terminate, ExitCode, PROJECT_NAME, VERSION},
     discord::RichPresence,
     frontend::{self, Icon},
@@ -28,8 +31,12 @@ use crate::{
     log, logger, paths,
     settings::settings,
     tray::{Action, MenuItem, Tray},
-    ui, win,
+    win,
 };
+
+/// Given to everything that is started from here, as it would otherwise get the
+/// low priority of the watcher.
+const NORMAL_PRIORITY_CLASS: u32 = 0x20;
 
 /// Passed on from the process that launched Roblox.
 #[derive(Debug, Serialize, Deserialize)]
@@ -47,10 +54,71 @@ fn read_data() -> Result<WatcherData> {
     serde_json::from_slice(&data).context("Watcher data is invalid")
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum View {
     ServerInformation,
     GameHistory,
+}
+
+/// What a window needs to know, sent as a line of JSON.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Snapshot {
+    /// Only there when the user asked for it, and not for updates.
+    pub view: Option<View>,
+    pub in_game: bool,
+    pub current: Activity,
+    pub history: Vec<Activity>,
+}
+
+/// The window for server information and the game history, as its own process.
+///
+/// Graphics drivers hold on to tens of megabytes after a window is closed, until
+/// the process ends. The game has a better use for those.
+#[derive(Default)]
+struct ViewWindow(Mutex<Option<Child>>);
+
+impl ViewWindow {
+    fn send(&self, view: Option<View>, tracker: &Mutex<Tracker>) -> Result<()> {
+        let line = {
+            let tracker = tracker.lock().unwrap();
+            let (current, history) = (tracker.current.clone(), tracker.history.clone());
+            serde_json::to_string(&Snapshot { view, in_game: tracker.in_game, current, history })? + "\n"
+        };
+        let mut window = self.0.lock().unwrap();
+        if window.as_mut().is_some_and(|child| child.try_wait().is_ok_and(|status| status.is_some())) {
+            *window = None;
+        }
+        if window.is_none() {
+            if view.is_none() {
+                return Ok(());
+            }
+            let child = Command::new(paths::process())
+                .arg("-view")
+                .stdin(Stdio::piped())
+                .creation_flags(NORMAL_PRIORITY_CLASS)
+                .spawn()
+                .context("Could not open the window")?;
+            *window = Some(child);
+        }
+        if let Some(input) = window.as_mut().and_then(|child| child.stdin.as_mut()) {
+            input.write_all(line.as_bytes())?;
+            input.flush()?;
+        }
+        Ok(())
+    }
+
+    fn open(&self, view: View, tracker: &Mutex<Tracker>) {
+        if let Err(error) = self.send(Some(view), tracker) {
+            logger::error("Watcher::OpenView", &error);
+        }
+    }
+
+    /// Tells the window about changes, if there is one.
+    fn update(&self, tracker: &Mutex<Tracker>) {
+        if let Err(error) = self.send(None, tracker) {
+            logger::error("Watcher::UpdateView", &error);
+        }
+    }
 }
 
 pub fn run() {
@@ -60,6 +128,7 @@ pub fn run() {
         log!(IDENT, "Watcher instance already exists");
         terminate(ExitCode::Success);
     }
+    win::run_in_background();
     let data = read_data().unwrap_or_else(|error| frontend::fatal(&error));
     let settings = settings();
     let tracking = settings.enable_activity_tracking;
@@ -69,7 +138,7 @@ pub fn run() {
     let presence =
         (tracking && settings.use_discord_rich_presence).then(|| RichPresence::start(tracker.clone()));
     let presence_visible = Arc::new(Mutex::new(true));
-    let (view_sender, views) = mpsc::channel::<View>();
+    let window = Arc::new(ViewWindow::default());
 
     let menu = {
         let (tracker, presence_visible) = (tracker.clone(), presence_visible.clone());
@@ -105,7 +174,7 @@ pub fn run() {
 
     let on_action = {
         let (tracker, presence, log_file) = (tracker.clone(), presence.clone(), data.log_file.clone());
-        let presence_visible = presence_visible.clone();
+        let (presence_visible, window) = (presence_visible.clone(), window.clone());
         move |action| match action {
             Action::ToggleRichPresence => {
                 let mut visible = presence_visible.lock().unwrap();
@@ -115,8 +184,8 @@ pub fn run() {
                 }
             }
             Action::CopyInvite => win::copy_text(&tracker.lock().unwrap().current.invite_link(true)),
-            Action::ServerInformation => drop(view_sender.send(View::ServerInformation)),
-            Action::GameHistory => drop(view_sender.send(View::GameHistory)),
+            Action::ServerInformation => window.open(View::ServerInformation, &tracker),
+            Action::GameHistory => window.open(View::GameHistory, &tracker),
             Action::OpenLogFile => log_file.iter().for_each(win::open),
             Action::CloseRoblox => {
                 if frontend::confirm(t("ContextMenu.CloseRobloxMessage"), Icon::Warning) {
@@ -136,6 +205,9 @@ pub fn run() {
                 let event = tracker.lock().unwrap().read_line(line);
                 if let Some(event) = event {
                     handle_event(&event, pid, &tracker, &tray);
+                    if matches!(event, Event::Joined | Event::Left) {
+                        window.update(&tracker);
+                    }
                     if let Some(presence) = &presence {
                         presence.send(event);
                     }
@@ -147,23 +219,15 @@ pub fn run() {
         });
     }
 
-    thread::spawn(move || {
-        wait_for_exit(&data);
-        if let Some(tray) = &*tray {
-            tray.remove();
-        }
-        terminate(ExitCode::Success);
-    });
+    // everything is set up by now, and most of that is not needed again
+    thread::sleep(Duration::from_secs(3));
+    win::release_unused_memory();
 
-    let views = Arc::new(Mutex::new(views));
-    loop {
-        let view = views.lock().unwrap().recv();
-        match view {
-            Ok(view) => ui::watcher::show(view, tracker.clone(), views.clone()),
-            // the tray icon could not be created, so only wait for Roblox to close
-            Err(_) => thread::park(),
-        }
+    wait_for_exit(&data);
+    if let Some(tray) = &*tray {
+        tray.remove();
     }
+    terminate(ExitCode::Success);
 }
 
 fn handle_event(event: &Event, pid: u32, tracker: &Arc<Mutex<Tracker>>, tray: &Arc<Option<Tray>>) {
@@ -208,13 +272,39 @@ fn wait_for_exit(data: &WatcherData) {
         win::close_main_window(*pid);
     }
     if launch_settings::get().test_mode.active {
-        let _ = Command::new(paths::process()).args(["-settings", "-testmode"]).spawn();
+        let _ = Command::new(paths::process())
+            .args(["-settings", "-testmode"])
+            .creation_flags(NORMAL_PRIORITY_CLASS)
+            .spawn();
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn snapshots_fit_on_one_line() {
+        let activity = Activity {
+            id: 2,
+            root: Some(1),
+            launch_data: "a\nb".into(),
+            time_joined: Some(chrono::Local::now()),
+            server_type: ServerType::Reserved,
+            ..Default::default()
+        };
+        let snapshot = Snapshot {
+            view: Some(View::GameHistory),
+            in_game: true,
+            current: activity.clone(),
+            history: vec![activity.clone()],
+        };
+        let line = serde_json::to_string(&snapshot).unwrap();
+        assert!(!line.contains('\n'));
+        let read: Snapshot = serde_json::from_str(&line).unwrap();
+        assert_eq!((read.view, read.in_game), (Some(View::GameHistory), true));
+        assert_eq!((&read.current, &read.history[0]), (&activity, &activity));
+    }
 
     #[test]
     fn data_survives_the_command_line() {

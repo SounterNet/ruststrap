@@ -117,9 +117,13 @@ pub fn run() {
         let _ = fs::copy(&process, &application);
     }
 
-    let uninstalling = launch_settings::get().uninstall.active;
-    logger::initialize(uninstalling);
-    if !logger::initialized() && !logger::no_write_mode() {
+    let launch = launch_settings::get();
+    let uninstalling = launch.uninstall.active;
+    // windows of the watcher are part of it, and not worth a log file each
+    if !launch.view.active {
+        logger::initialize(uninstalling);
+    }
+    if !logger::initialized() && !logger::no_write_mode() && !launch.view.active {
         // log files are named after the second, so this is the same click twice
         log!(IDENT, "Possible duplicate launch detected, terminating.");
         terminate(ExitCode::Success);
@@ -136,7 +140,7 @@ pub fn run() {
     }
     locale::set(&language);
 
-    if !uninstalling && !launch_settings::get().watcher.active {
+    if !uninstalling && !launch.watcher.active && !launch.view.active {
         installer::handle_upgrade();
     }
     launch_handler::process_arguments();

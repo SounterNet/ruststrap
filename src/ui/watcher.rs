@@ -1,9 +1,15 @@
-//! Windows that are opened from the notification area icon while in-game.
+//! The window that is opened from the notification area icon while in-game.
+//!
+//! It is a process of its own, which is told what to show by the watcher.
 
 use std::{
     collections::HashMap,
+    os::windows::process::CommandExt,
     process::Command,
-    sync::{mpsc::Receiver, Arc, Mutex},
+    sync::{
+        mpsc::{self, Receiver},
+        Arc, Mutex,
+    },
     thread,
     time::Duration,
 };
@@ -16,13 +22,14 @@ use eframe::egui::{
 
 use crate::{
     activity::{server_location, Activity, ServerType, Tracker},
+    app::{terminate, ExitCode},
     discord::{universes, Universe},
     http,
     locale::{self, t},
-    logger,
+    logger, performance,
     roblox::PLAYER,
     settings::settings,
-    watcher::View,
+    watcher::{Snapshot, View},
     win,
 };
 
@@ -56,7 +63,7 @@ struct HistoryEntry {
 struct WatcherWindow {
     view: View,
     tracker: Arc<Mutex<Tracker>>,
-    views: Arc<Mutex<Receiver<View>>>,
+    views: Receiver<View>,
     location: Option<(u32, Shared<Option<String>>)>,
     history: Option<(usize, Shared<Result<Vec<HistoryEntry>, String>>)>,
 }
@@ -75,8 +82,28 @@ fn window_size(view: View) -> Vec2 {
     }
 }
 
-/// Shows a view, and any others that are asked for while the window is open.
-pub fn show(view: View, tracker: Arc<Mutex<Tracker>>, views: Arc<Mutex<Receiver<View>>>) {
+/// Shows what the watcher asks for through the standard input.
+pub fn run() {
+    let tracker = Arc::new(Mutex::new(Tracker::default()));
+    let (sender, views) = mpsc::channel();
+    let target = tracker.clone();
+    thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(|line| line.ok()) {
+            let Ok(snapshot) = serde_json::from_str::<Snapshot>(&line) else { continue };
+            {
+                let mut tracker = target.lock().unwrap();
+                tracker.in_game = snapshot.in_game;
+                tracker.current = snapshot.current;
+                tracker.history = snapshot.history;
+            }
+            if let Some(view) = snapshot.view {
+                let _ = sender.send(view);
+            }
+        }
+        // the watcher has ended, which it does along with the game
+        terminate(ExitCode::Success);
+    });
+    let Ok(view) = views.recv() else { return };
     let builder = super::window_builder(window_title(view), window_size(view));
     let dark = settings().theme.is_dark();
     let _ = super::run(builder, dark, |_| WatcherWindow { view, tracker, views, location: None, history: None });
@@ -85,7 +112,7 @@ pub fn show(view: View, tracker: Arc<Mutex<Tracker>>, views: Arc<Mutex<Receiver<
 impl Window for WatcherWindow {
     fn ui(&mut self, ui: &mut Ui) {
         ui.ctx().request_repaint_after(Duration::from_millis(250));
-        let requested = self.views.lock().unwrap().try_iter().last();
+        let requested = self.views.try_iter().last();
         if let Some(view) = requested {
             self.view = view;
             for command in [
@@ -213,7 +240,10 @@ fn show_entry(ui: &mut Ui, entry: &HistoryEntry) {
                 if activity.server_type != ServerType::Private
                     && ui.add(FluentButton::new(t("ContextMenu.GameHistory.Rejoin")).glyph(glyph::PLAY)).clicked()
                 {
-                    let result = Command::new(PLAYER.executable_path()).arg(activity.invite_link(false)).spawn();
+                    let result = Command::new(PLAYER.executable_path())
+                        .arg(activity.invite_link(false))
+                        .creation_flags(performance::game_priority())
+                        .spawn();
                     if let Err(error) = result {
                         logger::write("Ui::Rejoin", error);
                         win::open(activity.invite_link(false));

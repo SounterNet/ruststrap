@@ -17,6 +17,7 @@ mod locale;
 mod logger;
 mod mods;
 mod paths;
+mod performance;
 mod registry;
 mod roblox;
 mod settings;

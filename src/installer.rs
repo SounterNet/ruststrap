@@ -16,7 +16,7 @@ use crate::{
     frontend::{self, Answer, Buttons, Icon},
     launch_settings,
     locale::{t, tf},
-    log, logger, paths, registry, roblox,
+    log, logger, paths, performance, registry, roblox,
     settings::{is_studio_installed, md5_file, PLAYER_STATE, SETTINGS, STATE, STUDIO_STATE},
     win,
 };
@@ -247,6 +247,7 @@ pub fn uninstall(keep_data: bool) {
     }
 
     let has_other_launcher = restore_protocols();
+    performance::remove_gpu_preference();
 
     let mut files = vec![start_menu_shortcut(), STATE.path(), PLAYER_STATE.path(), STUDIO_STATE.path()];
     let mut folders = vec![paths::versions(), paths::downloads()];

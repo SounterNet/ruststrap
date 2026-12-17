@@ -14,7 +14,8 @@ use windows::{
     core::{w, BOOL, HSTRING, Interface, PCWSTR},
     Win32::{
         Foundation::{
-            CloseHandle, ERROR_CANCELLED, HANDLE, HWND, LPARAM, WAIT_ABANDONED, WAIT_OBJECT_0, WPARAM,
+            CloseHandle, ERROR_ACCESS_DENIED, ERROR_CANCELLED, HANDLE, HWND, LPARAM, WAIT_ABANDONED,
+            WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
         },
         Storage::FileSystem::{
             GetDiskFreeSpaceExW, GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
@@ -29,8 +30,13 @@ use windows::{
                 TH32CS_SNAPPROCESS,
             },
             Threading::{
-                CreateEventW, CreateMutexW, OpenMutexW, OpenProcess, ReleaseMutex, SetEvent,
-                TerminateProcess, WaitForSingleObject, INFINITE, PROCESS_TERMINATE, SYNCHRONIZATION_SYNCHRONIZE,
+                CreateEventW, CreateMutexW, GetCurrentProcess, OpenMutexW, OpenProcess,
+                ProcessMemoryPriority, ProcessPowerThrottling, ReleaseMutex, SetEvent, SetPriorityClass,
+                SetProcessInformation, SetProcessWorkingSetSize, TerminateProcess, WaitForSingleObject,
+                BELOW_NORMAL_PRIORITY_CLASS, INFINITE, MEMORY_PRIORITY_INFORMATION, MEMORY_PRIORITY_LOW,
+                PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+                PROCESS_POWER_THROTTLING_STATE, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+                SYNCHRONIZATION_SYNCHRONIZE,
             },
         },
         UI::{
@@ -164,8 +170,51 @@ pub fn processes_named(name: &str) -> Vec<u32> {
     processes().into_iter().filter(|(_, exe)| exe.eq_ignore_ascii_case(&file)).map(|(pid, _)| pid).collect()
 }
 
+/// Checks on a process without holding on to it, as Roblox's anticheat objects
+/// to handles that are kept open. Much cheaper than listing all processes.
 pub fn process_exists(pid: u32) -> bool {
-    processes().iter().any(|(id, _)| *id == pid)
+    unsafe {
+        match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            Ok(handle) => WaitForSingleObject(OwnedHandle(handle).0, 0) == WAIT_TIMEOUT,
+            // being refused access means that there is something to access
+            Err(error) => error.code() == ERROR_ACCESS_DENIED.to_hresult(),
+        }
+    }
+}
+
+/// Makes this process step back for others: less processor time when that is
+/// scarce, the efficient cores if there are any, and the first to give up memory.
+pub fn run_in_background() {
+    let memory = MEMORY_PRIORITY_INFORMATION { MemoryPriority: MEMORY_PRIORITY_LOW };
+    let power = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+    };
+    unsafe {
+        let process = GetCurrentProcess();
+        let _ = SetPriorityClass(process, BELOW_NORMAL_PRIORITY_CLASS);
+        let _ = SetProcessInformation(
+            process,
+            ProcessMemoryPriority,
+            &memory as *const _ as _,
+            size_of_val(&memory) as u32,
+        );
+        let _ = SetProcessInformation(
+            process,
+            ProcessPowerThrottling,
+            &power as *const _ as _,
+            size_of_val(&power) as u32,
+        );
+    }
+}
+
+/// Hands memory that is not being used back to Windows. What is needed later
+/// comes back by itself, so this is for when there is nothing to do for a while.
+pub fn release_unused_memory() {
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
 }
 
 pub fn kill_process(pid: u32) -> Result<()> {
@@ -426,6 +475,13 @@ mod tests {
     #[test]
     fn finds_this_process() {
         assert!(process_exists(std::process::id()));
+        // one that has ended, and one that is out of reach
+        let mut child = Command::new("cmd.exe").args(["/c", "exit"]).spawn().unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        drop(child);
+        assert!(!process_exists(pid));
+        assert!(process_exists(4), "the System process");
     }
 
     #[test]

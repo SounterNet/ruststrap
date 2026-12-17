@@ -44,6 +44,8 @@ impl Flag {
 pub struct LaunchSettings {
     pub menu: Flag,
     pub watcher: Flag,
+    /// A window of the watcher, see `watcher::ViewWindow`.
+    pub view: Flag,
     pub background_updater: Flag,
     pub quiet: Flag,
     pub uninstall: Flag,
@@ -81,6 +83,7 @@ impl LaunchSettings {
         Some(match name {
             "preferences" | "menu" | "settings" => &mut self.menu,
             "watcher" => &mut self.watcher,
+            "view" => &mut self.view,
             "backgroundupdater" => &mut self.background_updater,
             "quiet" => &mut self.quiet,
             "uninstall" => &mut self.uninstall,

@@ -26,7 +26,7 @@ use crate::{
     roblox::PLAYER,
     settings::{
         is_player_installed, is_studio_installed, BootstrapperIcon, BootstrapperStyle, CustomIntegration, FlagMap,
-        Settings, State, Theme, WindowState, FAST_FLAGS, SETTINGS, STATE,
+        PerformanceMode, Settings, State, Theme, WindowState, FAST_FLAGS, SETTINGS, STATE,
     },
     win,
 };
@@ -653,6 +653,17 @@ impl SettingsWindow {
             &mut self.settings.use_fast_flag_manager,
         );
 
+        // it is made of fast flags for the most part
+        ui.add_enabled_ui(self.settings.use_fast_flag_manager, |ui| {
+            let mode = &mut self.settings.performance_mode;
+            option_card(ui, t("Ruststrap.Performance"), mode.description(), None, |ui| {
+                combo(ui, "performance", 200.0, mode, PerformanceMode::ALL.iter().map(|m| (*m, m.name().into())));
+            });
+        });
+        let is_controlled =
+            self.settings.use_fast_flag_manager && self.settings.performance_mode != PerformanceMode::Off;
+        let note = if is_controlled { t("Ruststrap.Performance.Controlled") } else { "" };
+
         section(ui, t("Common.Presets"));
         let color = palette(ui).text_secondary;
         let fullscreen = format!("{page}#exclusive-fullscreen");
@@ -664,27 +675,29 @@ impl SettingsWindow {
             let names = options.iter().enumerate().map(|(i, (name, _))| (i, name.to_string()));
             combo(ui, id, 200.0, &mut index, names).then(|| options[index].1)
         };
-        option_card(ui, t("Menu.FastFlags.Presets.MSAA.Title"), "", None, |ui| {
-            if let Some(value) = choose(ui, "msaa", fast_flags::MSAA, &fast_flags::msaa_options()) {
-                fast_flags::set(fast_flags::MSAA, value);
+        ui.add_enabled_ui(!is_controlled, |ui| {
+            option_card(ui, t("Menu.FastFlags.Presets.MSAA.Title"), note, None, |ui| {
+                if let Some(value) = choose(ui, "msaa", fast_flags::MSAA, &fast_flags::msaa_options()) {
+                    fast_flags::set(fast_flags::MSAA, value);
+                }
+            });
+            let mut fix_scaling = fast_flags::get(fast_flags::DISABLE_SCALING).as_deref() == Some("True");
+            let changed = toggle_card(
+                ui,
+                t("Menu.FastFlags.Presets.FixDisplayScaling.Title"),
+                note,
+                Some(&format!("{page}#preserving-rendering-quality")),
+                &mut fix_scaling,
+            );
+            if changed {
+                fast_flags::set(fast_flags::DISABLE_SCALING, fix_scaling.then_some("True"));
             }
-        });
-        let mut fix_scaling = fast_flags::get(fast_flags::DISABLE_SCALING).as_deref() == Some("True");
-        let changed = toggle_card(
-            ui,
-            t("Menu.FastFlags.Presets.FixDisplayScaling.Title"),
-            "",
-            Some(&format!("{page}#preserving-rendering-quality")),
-            &mut fix_scaling,
-        );
-        if changed {
-            fast_flags::set(fast_flags::DISABLE_SCALING, fix_scaling.then_some("True"));
-        }
-        option_card(ui, t("Menu.FastFlags.Presets.TextureQuality.Title"), "", None, |ui| {
-            let options = fast_flags::texture_options();
-            if let Some(level) = choose(ui, "textures", fast_flags::TEXTURE_LEVEL, &options) {
-                fast_flags::set_texture_quality(level);
-            }
+            option_card(ui, t("Menu.FastFlags.Presets.TextureQuality.Title"), note, None, |ui| {
+                let options = fast_flags::texture_options();
+                if let Some(level) = choose(ui, "textures", fast_flags::TEXTURE_LEVEL, &options) {
+                    fast_flags::set_texture_quality(level);
+                }
+            });
         });
 
         ui.add_space(16.0);

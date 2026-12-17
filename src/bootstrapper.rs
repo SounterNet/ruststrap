@@ -29,9 +29,9 @@ use crate::{
     http,
     launch_settings::{self, LaunchMode},
     locale::{t, tf},
-    log, logger, paths, registry,
+    log, logger, paths, performance, registry,
     roblox::{self, Distribution, Package},
-    settings::{md5_file, settings, PLAYER_STATE, SETTINGS, STATE, STUDIO_STATE},
+    settings::{md5_file, settings, PerformanceMode, FAST_FLAGS, PLAYER_STATE, SETTINGS, STATE, STUDIO_STATE},
     tray,
     watcher::WatcherData,
     win::{self, NamedMutex, ShellLaunch},
@@ -45,6 +45,7 @@ const APP_SETTINGS: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n\
 
 const WEBVIEW2_CLIENT: &str = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
 const CUSTOM_FONT_ASSET: &str = "rbxasset://fonts/CustomFont.ttf";
+const CLIENT_SETTINGS: &str = r"ClientSettings\ClientAppSettings.json";
 const DOWNLOAD_TRIES: u32 = 5;
 /// Background updates need room for two versions at once.
 const BACKGROUND_UPDATE_SPACE: u64 = 5_000_000_000;
@@ -322,6 +323,9 @@ impl Bootstrapper {
         // done on every launch, as the stock bootstrapper likes to change it back
         if self.mode == LaunchMode::Player {
             registry::register_player();
+            if !self.background {
+                performance::update_gpu_preference(&self.distribution.executable_path());
+            }
         } else {
             registry::register_studio();
             mutex.release();
@@ -551,9 +555,11 @@ impl Bootstrapper {
                 Err(error) => Err(error),
             }
         } else {
+            let priority = if self.mode == LaunchMode::Player { performance::game_priority() } else { 0 };
             Command::new(&executable)
                 .raw_arg(&launch.roblox_args)
                 .current_dir(&directory)
+                .creation_flags(priority)
                 .spawn()
                 .map(|child| child.id())
                 .map_err(Into::into)
@@ -1001,6 +1007,8 @@ impl Bootstrapper {
         let mut success = true;
         let mut applied = Vec::new();
         let use_flags = settings().use_fast_flag_manager;
+        let mode = if self.mode == LaunchMode::Player { settings().performance_mode } else { PerformanceMode::Off };
+        let changes_flags = use_flags && mode != PerformanceMode::Off;
 
         for file in walk(&mods) {
             if self.cancelled() {
@@ -1009,7 +1017,7 @@ impl Bootstrapper {
             let Ok(relative) = file.strip_prefix(&mods) else { continue };
             let relative = relative.to_string_lossy().into_owned();
             let lower = relative.to_lowercase();
-            if (!use_flags && lower == r"clientsettings\clientappsettings.json")
+            if ((!use_flags || changes_flags) && lower == CLIENT_SETTINGS.to_lowercase())
                 || lower.ends_with(".lock")
                 || (self.mode == LaunchMode::Player && lower.ends_with(".mesh"))
             {
@@ -1026,6 +1034,18 @@ impl Bootstrapper {
                 Ok(()) => log!(IDENT, "{relative} has been copied to the version folder"),
                 Err(error) => {
                     log!(IDENT, "Failed to apply modification ({relative}): {error}");
+                    success = false;
+                }
+            }
+        }
+
+        if changes_flags {
+            let flags = serde_json::to_string_pretty(&mode.apply_to(&FAST_FLAGS.get()))?;
+            log!(IDENT, "Writing fast flags for performance mode {mode:?}");
+            match write_client_settings(&directory.join(CLIENT_SETTINGS), &flags) {
+                Ok(()) => applied.push(CLIENT_SETTINGS.to_string()),
+                Err(error) => {
+                    log!(IDENT, "Failed to write fast flags: {error}");
                     success = false;
                 }
             }
@@ -1076,6 +1096,15 @@ impl Bootstrapper {
         log!(IDENT, "Finished checking file mods");
         Ok(success)
     }
+}
+
+fn write_client_settings(target: &Path, flags: &str) -> Result<()> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    win::clear_read_only(target);
+    fs::write(target, flags)?;
+    Ok(())
 }
 
 fn copy_mod(source: &Path, target: &Path) -> Result<()> {
@@ -1486,12 +1515,32 @@ mod tests {
         assert_eq!(bootstrapper.downloaded, bootstrapper.download_total, "a retry must not count twice");
 
         // what is no longer modded goes back to how it was
+        SETTINGS.update(|s| s.performance_mode = PerformanceMode::Off);
         fs::remove_dir_all(paths::modifications()).unwrap();
         assert!(prepare("version-1").apply_modifications().unwrap());
         assert_eq!(read(CURSOR), "original");
         assert!(!version.join("extra.dll").exists());
         assert!(read(r"content\fonts\families\Arial.json").contains("arial.ttf"));
         assert!(PLAYER_STATE.get().mod_manifest.is_empty());
+
+        // performance mode adds its flags to the user's, without changing theirs
+        let read_flags = || -> crate::settings::FlagMap { serde_json::from_str(&read(CLIENT_SETTINGS)).unwrap() };
+        write_mod(CLIENT_SETTINGS, r#"{"FIntDebugForceMSAASamples":"4","FFlagOwn":"True"}"#);
+        FAST_FLAGS.load(false);
+        SETTINGS.update(|s| s.performance_mode = PerformanceMode::Balanced);
+        assert!(prepare("version-1").apply_modifications().unwrap());
+        assert_eq!(read_flags().0["FIntDebugForceMSAASamples"], "1");
+        assert_eq!(read_flags().0["FFlagOwn"], "True");
+        SETTINGS.update(|s| s.performance_mode = PerformanceMode::Off);
+        assert!(prepare("version-1").apply_modifications().unwrap());
+        assert_eq!(read_flags().0.len(), 2);
+        assert_eq!(read_flags().0["FIntDebugForceMSAASamples"], "4");
+
+        // and is of no use when the user does not want any flags to be set
+        SETTINGS.update(|s| (s.performance_mode, s.use_fast_flag_manager) = (PerformanceMode::Maximum, false));
+        assert!(prepare("version-1").apply_modifications().unwrap());
+        assert!(!version.join(CLIENT_SETTINGS).exists());
+        SETTINGS.update(|s| s.use_fast_flag_manager = true);
 
         // an update replaces the old version, using the packages it already has
         let mut bootstrapper = prepare("version-2");
@@ -1507,6 +1556,43 @@ mod tests {
         assert_eq!(fs::read_to_string(paths::versions().join("version-2").join(CURSOR)).unwrap(), "modded");
         assert!(!paths::versions().join("version-3").exists());
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn starts_roblox_with_the_right_priority() {
+        use windows::Win32::System::Threading::{GetPriorityClass, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        let (_guard, root) = paths::test_sandbox();
+        PLAYER_STATE.update(|state| state.version_guid = "version-1".into());
+        let directory = roblox::PLAYER.directory();
+        fs::create_dir_all(&directory).unwrap();
+        // stands in for the game, as it can be told how long to run
+        fs::copy(paths::system().join("PING.EXE"), roblox::PLAYER.executable_path()).unwrap();
+        launch_settings::update(|launch| launch.roblox_args = "-n 6 127.0.0.1".into());
+        // otherwise this would start the watcher
+        SETTINGS.update(|s| s.enable_activity_tracking = false);
+
+        for (mode, expected) in [(PerformanceMode::Off, 0x20), (PerformanceMode::Balanced, 0x8000)] {
+            SETTINGS.update(|s| s.performance_mode = mode);
+            let log_file = paths::roblox().join("logs").join(format!("{mode:?}.log"));
+            let writer = thread::spawn(move || {
+                thread::sleep(Duration::from_millis(500));
+                fs::write(log_file, "").unwrap();
+            });
+            let mut bootstrapper = Bootstrapper::new(LaunchMode::Player, None, false);
+            let mut mutex = NamedMutex::new(&format!("ruststrap-test-launch-{}", std::process::id()), None);
+            bootstrapper.start_roblox(&mut mutex).unwrap();
+            writer.join().unwrap();
+            assert!(!mutex.acquired(), "others may launch from here on");
+
+            let pid = bootstrapper.token.roblox_pid.load(Ordering::Relaxed);
+            let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.unwrap();
+            assert_eq!(unsafe { GetPriorityClass(process) }, expected, "{mode:?}");
+            win::kill_process(pid).unwrap();
+        }
+        launch_settings::update(|launch| launch.roblox_args.clear());
+        SETTINGS.update(|s| s.enable_activity_tracking = true);
+        thread::sleep(Duration::from_millis(500));
+        let _ = fs::remove_dir_all(root);
     }
 
     /// Uses the real servers. Run with `cargo test -- --ignored`.

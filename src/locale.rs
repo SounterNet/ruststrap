@@ -26,6 +26,30 @@ const EXTRA: &[(&str, &str, &str)] = &[
     ),
     ("Ruststrap.CopyDetails", "Copy details", "คัดลอกรายละเอียด"),
     ("Ruststrap.Launch", "Launch", "เปิด"),
+    ("Ruststrap.Performance", "Performance mode", "โหมดลื่น"),
+    ("Ruststrap.Performance.Off", "Off", "ปิด"),
+    ("Ruststrap.Performance.Balanced", "Balanced", "สมดุล"),
+    ("Ruststrap.Performance.Maximum", "Maximum", "ลื่นสุด"),
+    (
+        "Ruststrap.Performance.Off.Description",
+        "Roblox runs with its own graphics settings, and yours below.",
+        "ใช้กราฟิกตามที่ตั้งในเกม และตามตัวเลือกด้านล่าง",
+    ),
+    (
+        "Ruststrap.Performance.Balanced.Description",
+        "Simpler textures, no extra anti-aliasing and no grass, for less work and memory on the graphics card. The game goes before background programs.",
+        "ลดความละเอียดพื้นผิว ปิดการลบรอยหยักเพิ่มเติมและหญ้า เพื่อลดงานและแรมที่การ์ดจอใช้ และให้เกมได้ใช้ CPU ก่อนโปรแกรมเบื้องหลัง",
+    ),
+    (
+        "Ruststrap.Performance.Maximum.Description",
+        "Also the lowest textures, short view distance, simple models, flat lighting and a gray sky. Games will look clearly worse, and the graphics quality in the game's menu has no effect.",
+        "เพิ่มจากแบบสมดุล: พื้นผิวต่ำสุด มองเห็นใกล้ลง โมเดลหยาบ แสงเงาเรียบ และท้องฟ้าสีเทา ภาพจะแย่ลงชัดเจน และแถบคุณภาพกราฟิกในเกมจะไม่มีผล",
+    ),
+    (
+        "Ruststrap.Performance.Controlled",
+        "Set by performance mode.",
+        "โหมดลื่นกำหนดค่านี้ให้อยู่",
+    ),
     ("Ruststrap.Newsfeed", "Show Corestrap news in the launch menu", "แสดงข่าวของ Corestrap ในเมนูเริ่มต้น"),
 ];
 

@@ -13,7 +13,7 @@ use std::{
 use anyhow::{Context, Result};
 use chrono::{DateTime, Local};
 use regex::Regex;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{http, locale::t, log, logger};
 
@@ -43,7 +43,7 @@ pattern!(
 );
 pattern!(MESSAGE_PATTERN, r"\[BloxstrapRPC\] (.*)");
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ServerType {
     #[default]
     Public,
@@ -62,7 +62,7 @@ impl ServerType {
 }
 
 /// One visit to a server.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Activity {
     /// Counts up, to tell visits apart.
     pub id: u32,

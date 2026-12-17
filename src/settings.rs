@@ -79,6 +79,8 @@ numbered_enum!(BootstrapperIcon {
 
 numbered_enum!(Theme { Default, Light, Dark } default Default);
 
+numbered_enum!(PerformanceMode { Off, Balanced, Maximum } default Balanced);
+
 impl BootstrapperStyle {
     /// In the order that the settings list them.
     pub const SELECTIONS: [Self; 9] = [
@@ -201,6 +203,7 @@ pub struct Settings {
     pub confirm_launches: bool,
     pub locale: String,
     pub use_fast_flag_manager: bool,
+    pub performance_mode: PerformanceMode,
     pub background_updates_enabled: bool,
     pub debug_disable_version_package_cleanup: bool,
     pub selected_custom_theme: Option<String>,
@@ -229,6 +232,7 @@ impl Default for Settings {
             confirm_launches: false,
             locale: "nil".into(),
             use_fast_flag_manager: true,
+            performance_mode: PerformanceMode::default(),
             background_updates_enabled: false,
             debug_disable_version_package_cleanup: false,
             selected_custom_theme: None,
@@ -250,12 +254,19 @@ pub struct State {
     #[serde(rename = "PromptWebView2Install")]
     pub prompt_webview2_install: bool,
     pub force_reinstall: bool,
+    /// The executable that the graphics card preference was set for.
+    pub gpu_preference_path: String,
     pub settings_window: WindowState,
 }
 
 impl Default for State {
     fn default() -> Self {
-        Self { prompt_webview2_install: true, force_reinstall: false, settings_window: WindowState::default() }
+        Self {
+            prompt_webview2_install: true,
+            force_reinstall: false,
+            gpu_preference_path: String::new(),
+            settings_window: WindowState::default(),
+        }
     }
 }
 

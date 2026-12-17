@@ -1,68 +1,94 @@
 <p align="center">
-  <img src="assets/logo/ruststrap-512.png" width="128" alt="โลโก้ Ruststrap">
+  <img src="assets/logo/ruststrap-512.png" width="128" alt="Ruststrap logo">
 </p>
 
 # Ruststrap
 
-ตัวเปิด Roblox ทางเลือกสำหรับ Windows 10 ขึ้นไป พอร์ตจาก [Corestrap](https://github.com/selvoxel/corestrap) (ชื่อเดิม Bloxstrap) ที่เขียนด้วย C#/WPF มาเป็นภาษา Rust ได้ไฟล์ .exe ไฟล์เดียวราว 10 MB และไม่ต้องติดตั้ง .NET
+An alternative Roblox launcher for Windows 10 and up. It is a Rust port of [Corestrap](https://github.com/selvoxel/corestrap) (formerly Bloxstrap), which is written in C# and WPF. The result is a single .exe of about 10 MB that does not need .NET.
 
-> พอร์ตนี้ไม่เป็นทางการ ทีม Corestrap ไม่ได้ทำหรือดูแล
+> This is an unofficial port. It is not made or supported by the Corestrap team.
 
-## Build
+## Building
 
-ต้องมี [Rust](https://rustup.rs) จากนั้นรัน:
+Install [Rust](https://rustup.rs), then run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-จะได้ `dist\Ruststrap.exe` สคริปต์ใช้ได้ทั้ง Rust แบบ MSVC และแบบ GNU แบบ GNU ไม่ต้องลง MinGW เพิ่ม เพราะมี `tools/mini-dlltool` ทำหน้าที่แทน
+This creates `dist\Ruststrap.exe`. The script works with both the MSVC and the GNU version of Rust. The GNU version does not need MinGW, as `tools/mini-dlltool` takes its place.
 
-## ใช้งาน
+## Using it
 
-เปิด `Ruststrap.exe` แล้วทำตามตัวติดตั้ง เมื่อติดตั้งแล้ว Ruststrap จะเป็นโปรแกรมที่เปิดลิงก์ Roblox จากเว็บ ถ้าถอนการติดตั้ง ลิงก์จะกลับไปหา Corestrap/Bloxstrap ถ้ามีอยู่ หรือตัวเปิดเดิมของ Roblox
+Open `Ruststrap.exe` and follow the installer. From then on, Ruststrap opens the Roblox links on the website. Uninstalling it gives them back to Corestrap or Bloxstrap if you have it, or else to Roblox's own launcher.
 
-ย้ายการตั้งค่าจาก Corestrap ได้ โดยคัดลอก `Settings.json` และโฟลเดอร์ `Modifications` กับ `CustomThemes` ไปไว้ใน `%LOCALAPPDATA%\Ruststrap`
+To bring your settings over from Corestrap, copy `Settings.json` and the `Modifications` and `CustomThemes` folders to `%LOCALAPPDATA%\Ruststrap`.
 
-## สิ่งที่พอร์ตมา
+## Features
 
-- ดาวน์โหลด ตรวจ MD5 ติดตั้ง และอัปเดต Roblox Player กับ Studio รวมถึงอัปเดตเบื้องหลังและ channel
-- mod ไฟล์, ชุดสำเร็จ (เคอร์เซอร์ เสียง อีโมจิ ฉากหลัง), ฟอนต์กำหนดเอง และการคืนไฟล์เดิมเมื่อลบ mod
-- Fast Flag พร้อมตัวแก้ไขและการนำเข้า JSON
-- ติดตามกิจกรรมในเกม, ตำแหน่งเซิร์ฟเวอร์, ประวัติเกม, Discord Rich Presence และ BloxstrapRPC
-- หน้าต่างบูตสแตรปเปอร์ 9 สไตล์ และธีมกำหนดเองที่ใช้ไฟล์ XML เดิมได้ พร้อมตัวแก้ไข
-- ตัวติดตั้ง ถอนการติดตั้ง ทางลัด โปรแกรมที่เปิดคู่กับเกม และรองรับ 31 ภาษา
+- Downloads, verifies, installs and updates Roblox Player and Studio, with background updates and channels
+- File mods, presets (cursors, sounds, emoji, avatar background), custom fonts, and original files restored when a mod is removed
+- Performance mode
+- Fast flags, with an editor and JSON import
+- Activity tracking, server location, game history, Discord Rich Presence and BloxstrapRPC
+- 9 bootstrapper styles, and custom themes that use the same XML files as Corestrap, with an editor
+- Installer, uninstaller, shortcuts, programs that start along with the game, and 31 languages
 
-## ที่ต่างจากต้นฉบับ
+### Performance mode
 
-| เรื่อง | Ruststrap |
+Found under Engine Settings. Ruststrap cannot change how the Roblox engine works, but it can give it less to do:
+
+| Mode | What it does |
 | --- | --- |
-| Analytics | ตัดออก ไม่ส่งข้อมูลไปที่ไหน |
-| อัปเดตตัวเอง | ปิดไว้ เพราะ release ของ Corestrap เป็นคนละโปรแกรม ถ้ามี repo ของตัวเอง ให้ตั้ง `RUSTSTRAP_REPOSITORY=เจ้าของ/ชื่อ` ตอน build |
-| กล่องข้อความ | ใช้ของ Windows แทนแบบ Fluent |
-| ธีมกำหนดเอง | ยังไม่แสดงผลการหมุน/เอียง, blur, opacity mask และ `FontFamily` |
-| ภาษาอาหรับ/เปอร์เซีย | แปลแล้ว แต่หน้าจอยังไม่กลับด้านขวาไปซ้าย |
-| การย้ายข้อมูลจาก Bloxstrap รุ่นเก่า | ไม่มี |
+| Off | Nothing |
+| Balanced (default) | Simpler textures, no extra anti-aliasing, no grass. Above normal CPU priority, and the fastest graphics card on laptops that have two |
+| Maximum | Also the lowest textures, short view distance, simple models, flat lighting and a gray sky. The graphics quality in the game's menu has no effect |
 
-และแก้บั๊กของเดิมบางจุด:
+It only uses fast flags from [Roblox's allowlist](https://devforum.roblox.com/t/allowlist-for-local-client-configuration-via-fast-flags/3966569), which Roblox can change at any time. Your own flags are left as they are, and apply again when the mode is turned off. It does not touch the memory of the game.
 
-- ไม่ดาวน์โหลด `RobloxPlayerInstaller.exe` ที่ไม่ได้ใช้
-- ถอนการติดตั้งแล้วไฟล์ .exe ไม่ค้าง และไม่ลบ mod เมื่อเลือกเก็บข้อมูลไว้
-- ขนาดโปรแกรมใน Windows นับ Studio ด้วย
+How much it helps depends on the computer and the game, and has not been measured. To compare, turn on Performance Stats in Roblox's settings.
 
-## ทดสอบ
+Ruststrap itself steps back while you play, in every mode:
+
+| Memory in use by Ruststrap (working set) | 1.0.0 | 1.1.0 |
+| --- | --- | --- |
+| In the background | 30 MB | under 1 MB |
+| After opening and closing the game history | 91 MB | 6 MB |
+
+These were measured with a stand-in for the game and with Discord Rich Presence off. A real game keeps writing to its log, which Ruststrap reads, so expect a few MB while playing.
+
+## Differences from Corestrap
+
+| | Ruststrap |
+| --- | --- |
+| Analytics | Removed. Nothing is sent anywhere |
+| Updating itself | Off, as Corestrap's releases are a different program. If you have a repository of your own, set `RUSTSTRAP_REPOSITORY=owner/name` when building |
+| Message boxes | Those of Windows instead of Fluent ones |
+| Custom themes | Rotation, skew, blur, opacity masks and `FontFamily` are not drawn yet |
+| Arabic and Persian | Translated, but the layout is not mirrored yet |
+| Migrating from old versions of Bloxstrap | Not supported |
+
+It also fixes some problems of the original:
+
+- `RobloxPlayerInstaller.exe` is no longer downloaded for nothing
+- Uninstalling does not leave the .exe behind, and never deletes your mods if you chose to keep your data
+- The program size in Windows includes Studio
+
+## Testing
 
 ```powershell
 cargo test
 ```
 
-Rust แบบ GNU ที่ไม่มี MinGW ต้องรัน `build.ps1` ก่อน แล้วตั้ง `RUSTFLAGS=-Cdlltool=<path ของ mini-dlltool.exe>` เทสต์ที่คุยกับเซิร์ฟเวอร์จริงของ Roblox รันด้วย `cargo test -- --ignored`
+With the GNU version of Rust and no MinGW, run `build.ps1` first, then set `RUSTFLAGS=-Cdlltool=<path to mini-dlltool.exe>`. There is also a test that uses Roblox's real servers, which runs with `cargo test -- --ignored`.
 
-build แบบ debug รองรับตัวแปร `RUSTSTRAP_SANDBOX=<โฟลเดอร์>` ซึ่งเก็บไฟล์ ทางลัด และ registry ทั้งหมดแยกจากระบบจริง ใช้ลองติดตั้งหรือถอนได้โดยไม่กระทบเครื่อง
+Debug builds support `RUSTSTRAP_SANDBOX=<folder>`. This keeps all files, shortcuts and registry keys separate from the real ones, so that you can try installing and uninstalling safely.
 
-## โครงสร้างโค้ด
+Version 1.0.0 has been used to play real games, with activity tracking and Discord Rich Presence. The performance mode of 1.1.0 has only been tested with a stand-in for the game.
 
-| ไฟล์ | มาจาก |
+## Code
+
+| Files | Based on |
 | --- | --- |
 | `src/app.rs`, `launch_handler.rs`, `launch_settings.rs` | `App.xaml.cs`, `LaunchHandler.cs`, `LaunchSettings.cs` |
 | `src/bootstrapper.rs` | `Bootstrapper.cs` |
@@ -72,12 +98,13 @@ build แบบ debug รองรับตัวแปร `RUSTSTRAP_SANDBOX=<�
 | `src/watcher.rs`, `activity.rs`, `discord.rs`, `tray.rs` | `Watcher.cs`, `Integrations/`, `NotifyIconWrapper.cs` |
 | `src/theme_xml.rs`, `src/ui/custom_theme.rs` | `CustomDialog.*.cs` |
 | `src/ui/` | `UI/` |
-| `src/win.rs`, `frontend.rs` | การเรียก Windows API และกล่องข้อความ |
+| `src/performance.rs` | New: performance mode |
+| `src/win.rs`, `frontend.rs` | Windows API calls and message boxes |
 
-โลโก้อยู่ใน `assets/logo` แก้ไฟล์ SVG แล้วรัน `cargo run --manifest-path tools/render-logo/Cargo.toml` เพื่อสร้าง PNG และ ICO ใหม่
+The logo is in `assets/logo`. After changing the SVG files, run `cargo run --manifest-path tools/render-logo/Cargo.toml` to create the PNG and ICO files again.
 
-## เครดิตและสัญญาอนุญาต
+## Credits and license
 
-[MIT](LICENSE) เช่นเดียวกับต้นฉบับ การออกแบบและฟีเจอร์ทั้งหมดเป็นผลงานของ pizzaboxer, Matt และผู้มีส่วนร่วมกับ Bloxstrap/Corestrap รายชื่อเต็มรวมถึงผู้แปลอยู่ในหน้า "เกี่ยวกับ" ของโปรแกรม ฟอนต์ Rubik และ Noto Sans Thai ใช้สัญญา SIL Open Font License
+[MIT](LICENSE), like the original. The design and features are the work of pizzaboxer, Matt and everyone who contributed to Bloxstrap and Corestrap. The full list, with the translators, is on the About page of the program. The Rubik and Noto Sans Thai fonts use the SIL Open Font License.
 
-Roblox เป็นเครื่องหมายการค้าของ Roblox Corporation ซึ่งไม่มีส่วนเกี่ยวข้องกับโปรเจกต์นี้
+Roblox is a trademark of Roblox Corporation, which is not involved in this project.

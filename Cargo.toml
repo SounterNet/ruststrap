@@ -1,6 +1,6 @@
 [package]
 name = "ruststrap"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.92"
 description = "An alternative Roblox bootstrapper, ported to Rust from Corestrap (Bloxstrap)"
@@ -15,7 +15,7 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 base64 = "0.22"
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png"] }
 md-5 = "0.10"

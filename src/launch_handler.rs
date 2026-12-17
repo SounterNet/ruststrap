@@ -50,6 +50,9 @@ pub fn process_arguments() {
     } else if launch.menu.active {
         log!(IDENT, "Opening settings");
         launch_settings_menu();
+    } else if launch.view.active {
+        log!(IDENT, "Opening a window of the watcher");
+        ui::watcher::run();
     } else if launch.watcher.active {
         log!(IDENT, "Opening watcher");
         watcher::run();
