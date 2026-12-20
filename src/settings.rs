@@ -215,6 +215,7 @@ pub struct Settings {
     pub hide_rpc_buttons: bool,
     pub show_account_on_rich_presence: bool,
     pub show_server_details: bool,
+    pub show_game_in_title: bool,
     pub custom_integrations: Vec<CustomIntegration>,
 
     pub use_disable_app_patch: bool,
@@ -242,6 +243,7 @@ impl Default for Settings {
             hide_rpc_buttons: true,
             show_account_on_rich_presence: false,
             show_server_details: false,
+            show_game_in_title: true,
             custom_integrations: Vec::new(),
             use_disable_app_patch: false,
         }

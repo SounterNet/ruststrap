@@ -419,6 +419,7 @@ impl SettingsWindow {
         // the others cannot do anything without it
         if changed && !settings.enable_activity_tracking {
             settings.show_server_details = false;
+            settings.show_game_in_title = false;
             settings.use_disable_app_patch = false;
             settings.use_discord_rich_presence = false;
             settings.hide_rpc_buttons = true;
@@ -431,6 +432,13 @@ impl SettingsWindow {
                 &tf("Menu.Integrations.QueryServerLocation.Description", &[&"https://ipinfo.io"]),
                 Some(&format!("{WIKI}/features/server-location-hints/")),
                 &mut settings.show_server_details,
+            );
+            toggle_card(
+                ui,
+                t("Ruststrap.GameTitle"),
+                t("Ruststrap.GameTitle.Description"),
+                None,
+                &mut settings.show_game_in_title,
             );
             let page = format!("{WIKI}/features/dont-exit-to-desktop-app/");
             toggle_card(

@@ -31,6 +31,7 @@ To bring your settings over from Corestrap, copy `Settings.json` and the `Modifi
 - Performance mode
 - Fast flags, with an editor and JSON import
 - Activity tracking, server location, game history, Discord Rich Presence and BloxstrapRPC
+- The name of the game in the title bar of the Roblox window, in place of "Roblox"
 - 9 bootstrapper styles, and custom themes that use the same XML files as Corestrap, with an editor
 - Installer, uninstaller, shortcuts, programs that start along with the game, and 31 languages
 
@@ -84,7 +85,7 @@ With the GNU version of Rust and no MinGW, run `build.ps1` first, then set `RUST
 
 Debug builds support `RUSTSTRAP_SANDBOX=<folder>`. This keeps all files, shortcuts and registry keys separate from the real ones, so that you can try installing and uninstalling safely.
 
-Version 1.0.0 has been used to play real games, with activity tracking and Discord Rich Presence. The performance mode of 1.1.0 has only been tested with a stand-in for the game.
+Versions 1.0.0 and 1.1.0 have been used to play real games, with activity tracking and Discord Rich Presence. Performance mode, and the game's name in the title bar, have only been tested with a stand-in for the game.
 
 ## Code
 
@@ -98,7 +99,7 @@ Version 1.0.0 has been used to play real games, with activity tracking and Disco
 | `src/watcher.rs`, `activity.rs`, `discord.rs`, `tray.rs` | `Watcher.cs`, `Integrations/`, `NotifyIconWrapper.cs` |
 | `src/theme_xml.rs`, `src/ui/custom_theme.rs` | `CustomDialog.*.cs` |
 | `src/ui/` | `UI/` |
-| `src/performance.rs` | New: performance mode |
+| `src/performance.rs`, `game_title.rs` | New: performance mode, and the game's name in the title bar |
 | `src/win.rs`, `frontend.rs` | Windows API calls and message boxes |
 
 The logo is in `assets/logo`. After changing the SVG files, run `cargo run --manifest-path tools/render-logo/Cargo.toml` to create the PNG and ICO files again.

@@ -9,6 +9,7 @@ mod dialog;
 mod discord;
 mod fast_flags;
 mod frontend;
+mod game_title;
 mod http;
 mod installer;
 mod launch_handler;

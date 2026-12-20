@@ -26,6 +26,12 @@ const EXTRA: &[(&str, &str, &str)] = &[
     ),
     ("Ruststrap.CopyDetails", "Copy details", "คัดลอกรายละเอียด"),
     ("Ruststrap.Launch", "Launch", "เปิด"),
+    ("Ruststrap.GameTitle", "Show the game's name in the title bar", "แสดงชื่อเกมบนแถบชื่อหน้าต่าง"),
+    (
+        "Ruststrap.GameTitle.Description",
+        "While you're in a game, the Roblox window is named after it, in the taskbar too.",
+        "เมื่อเข้าเกม คำว่า Roblox บนแถบชื่อหน้าต่างและทาสก์บาร์จะเปลี่ยนเป็นชื่อเกมนั้น",
+    ),
     ("Ruststrap.Performance", "Performance mode", "โหมดลื่น"),
     ("Ruststrap.Performance.Off", "Off", "ปิด"),
     ("Ruststrap.Performance.Balanced", "Balanced", "สมดุล"),

@@ -18,14 +18,18 @@ if (-not $env:CARGO_TARGET_DIR -and $root.Length -gt 90) {
 }
 $target = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $root 'target' }
 
+# otherwise the .exe has the paths of the libraries in it, with your user name
+$flags = @("--remap-path-prefix=$env:USERPROFILE=~", "--remap-path-prefix=$target=target")
+
 $rustHost = (rustc -vV | Select-String '^host: (.+)$').Matches[0].Groups[1].Value
 if ($rustHost -eq 'x86_64-pc-windows-gnu' -and -not (Get-Command as.exe -ErrorAction SilentlyContinue)) {
     New-Item -ItemType Directory -Force $target | Out-Null
     $dlltool = Join-Path $target 'mini-dlltool.exe'
     rustc -O (Join-Path $root 'tools\mini-dlltool\main.rs') -o $dlltool
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile mini-dlltool' }
-    $env:CARGO_ENCODED_RUSTFLAGS = "-Cdlltool=$dlltool"
+    $flags += "-Cdlltool=$dlltool"
 }
+$env:CARGO_ENCODED_RUSTFLAGS = $flags -join [char]0x1f
 
 cargo build --release --locked --manifest-path (Join-Path $root 'Cargo.toml')
 if ($LASTEXITCODE -ne 0) { throw 'The build has failed' }

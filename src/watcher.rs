@@ -26,6 +26,7 @@ use crate::{
     app::{terminate, ExitCode, PROJECT_NAME, VERSION},
     discord::RichPresence,
     frontend::{self, Icon},
+    game_title::GameTitle,
     launch_settings,
     locale::{t, tf},
     log, logger, paths,
@@ -139,6 +140,7 @@ pub fn run() {
         (tracking && settings.use_discord_rich_presence).then(|| RichPresence::start(tracker.clone()));
     let presence_visible = Arc::new(Mutex::new(true));
     let window = Arc::new(ViewWindow::default());
+    let title = (tracking && settings.show_game_in_title).then(|| Arc::new(GameTitle::new(pid)));
 
     let menu = {
         let (tracker, presence_visible) = (tracker.clone(), presence_visible.clone());
@@ -199,12 +201,15 @@ pub fn run() {
     let tray = Arc::new(Tray::start(menu, on_action));
 
     if let (true, Some(log_file)) = (tracking, data.log_file.clone()) {
-        let (tracker, tray) = (tracker.clone(), tray.clone());
+        let (tracker, tray, title) = (tracker.clone(), tray.clone(), title.clone());
         thread::spawn(move || {
             let result = activity::follow(&log_file, |line| {
                 let event = tracker.lock().unwrap().read_line(line);
                 if let Some(event) = event {
                     handle_event(&event, pid, &tracker, &tray);
+                    if let Some(title) = &title {
+                        update_title(&event, title, &tracker);
+                    }
                     if matches!(event, Event::Joined | Event::Left) {
                         window.update(&tracker);
                     }
@@ -223,7 +228,7 @@ pub fn run() {
     thread::sleep(Duration::from_secs(3));
     win::release_unused_memory();
 
-    wait_for_exit(&data);
+    wait_for_exit(&data, title.as_deref());
     if let Some(tray) = &*tray {
         tray.remove();
     }
@@ -263,8 +268,26 @@ fn notify_server_location(activity: &activity::Activity, tray: &Option<Tray>) {
     tray.notify(title, &text, Some(Action::ServerInformation));
 }
 
-fn wait_for_exit(data: &WatcherData) {
+fn update_title(event: &Event, title: &Arc<GameTitle>, tracker: &Arc<Mutex<Tracker>>) {
+    match event {
+        Event::Joined => {
+            let (title, tracker) = (title.clone(), tracker.clone());
+            thread::spawn(move || {
+                if let Err(error) = title.show_current_game(&tracker) {
+                    logger::error("Watcher::UpdateTitle", &error);
+                }
+            });
+        }
+        Event::Left => title.clear(),
+        _ => {}
+    }
+}
+
+fn wait_for_exit(data: &WatcherData, title: Option<&GameTitle>) {
     while win::process_exists(data.process_id) {
+        if let Some(title) = title {
+            title.refresh();
+        }
         thread::sleep(Duration::from_secs(1));
     }
     log!("Watcher::WaitForExit", "Roblox has closed");

@@ -46,7 +46,7 @@ use windows::{
             },
             WindowsAndMessaging::{
                 EnumWindows, GetWindow, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
-                PostMessageW, SetForegroundWindow, GW_OWNER, SW_HIDE, SW_SHOWNORMAL, WM_CLOSE,
+                PostMessageW, SetForegroundWindow, SetWindowTextW, GW_OWNER, SW_HIDE, SW_SHOWNORMAL, WM_CLOSE,
             },
         },
     },
@@ -253,17 +253,33 @@ pub fn close_main_window(pid: u32) {
     }
 }
 
+fn window_title(hwnd: HWND) -> String {
+    let mut buffer = [0u16; 512];
+    let len = unsafe { GetWindowTextW(hwnd, &mut buffer) } as usize;
+    String::from_utf16_lossy(&buffer[..len])
+}
+
 pub fn focus_window_titled(title: &str) {
+    if let Some(hwnd) = top_level_windows().into_iter().find(|hwnd| window_title(*hwnd) == title) {
+        let _ = unsafe { SetForegroundWindow(hwnd) };
+    }
+}
+
+/// Changes the titles of a process's windows. `change` gets the current one, and
+/// returns what to replace it with. Returns whether all changes were accepted.
+pub fn retitle_windows(pid: u32, change: impl Fn(&str) -> Option<String>) -> bool {
+    let mut changed_all = true;
     for hwnd in top_level_windows() {
-        let mut buffer = [0u16; 256];
-        unsafe {
-            let len = GetWindowTextW(hwnd, &mut buffer) as usize;
-            if String::from_utf16_lossy(&buffer[..len]) == title {
-                let _ = SetForegroundWindow(hwnd);
-                return;
-            }
+        let mut owner = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut owner)) };
+        if owner != pid {
+            continue;
+        }
+        if let Some(title) = change(&window_title(hwnd)) {
+            changed_all &= unsafe { SetWindowTextW(hwnd, &HSTRING::from(title)) }.is_ok();
         }
     }
+    changed_all
 }
 
 // ---- launching things ----
